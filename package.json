@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "disposable-email-domains": "^1.0.62",
     "framer-motion": "^15.0.1",
     "next": "^16.5.0",
     "react": "^19.3.1",

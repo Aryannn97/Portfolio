@@ -7,23 +7,56 @@ import { Reveal, SectionHead } from "../ui";
 
 const WEB3FORMS_KEY = process.env.NEXT_PUBLIC_WEB3FORMS_KEY;
 
+type Verdict = { ok: true; kind: "company" | "personal"; domain: string } | { ok: false; message: string };
+
+async function verifyEmail(email: string): Promise<Verdict> {
+  try {
+    const res = await fetch("/api/check-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+    return await res.json();
+  } catch {
+    // If the checker itself is unreachable, don't block a real visitor.
+    return { ok: true, kind: "personal", domain: email.split("@")[1] ?? "" };
+  }
+}
+
 export function Contact() {
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "checking" | "sending" | "sent" | "error">("idle");
   const [copied, setCopied] = useState(false);
+  const [emailError, setEmailError] = useState("");
+
+  async function onEmailBlur(e: React.FocusEvent<HTMLInputElement>) {
+    const v = e.currentTarget.value.trim();
+    if (!v) return setEmailError("");
+    const verdict = await verifyEmail(v);
+    setEmailError(verdict.ok ? "" : verdict.message);
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
+    // Hidden bot trap: real people never see or tick this box.
+    if (data.get("botcheck")) { setStatus("sent"); form.reset(); return; }
+
+    setStatus("checking");
+    const verdict = await verifyEmail(String(data.get("email") ?? ""));
+    if (!verdict.ok) { setEmailError(verdict.message); setStatus("idle"); return; }
+    setEmailError("");
+    const name = String(data.get("name") ?? "").trim();
+    const subject = verdict.kind === "company"
+      ? `[Company · ${verdict.domain}] Message from ${name}`
+      : `[Personal] Message from ${name}`;
+
     if (!WEB3FORMS_KEY) {
       // No form key configured yet: open the visitor's email app with the message pre-filled.
       const body = `${data.get("message")}\n\n— ${data.get("name")} (${data.get("email")})`;
-      window.location.href = `mailto:${profile.email}?subject=${encodeURIComponent("Hello from your portfolio")}&body=${encodeURIComponent(body)}`;
+      window.location.href = `mailto:${profile.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       return;
     }
     setStatus("sending");
     data.append("access_key", WEB3FORMS_KEY);
-    data.append("subject", "New message from your portfolio");
+    data.append("subject", subject);
+    data.append("from_name", "Portfolio contact form");
     try {
       const res = await fetch("https://api.web3forms.com/submit", { method: "POST", body: data });
       const json = await res.json();
@@ -75,16 +108,17 @@ export function Contact() {
               </label>
               <label className="block">
                 <span className="mb-1.5 block text-sm text-muted">Email</span>
-                <input name="email" type="email" required placeholder="jane@company.com" className={input} />
+                <input name="email" type="email" required placeholder="jane@company.com" onBlur={onEmailBlur} onChange={() => emailError && setEmailError("")} aria-invalid={!!emailError} className={`${input} ${emailError ? "border-red-400/60" : ""}`} />
               </label>
             </div>
+            {emailError && <p role="alert" className="-mt-2 flex items-start gap-1.5 text-sm text-red-400">⚠ {emailError}</p>}
             <label className="block">
               <span className="mb-1.5 block text-sm text-muted">Message</span>
               <textarea name="message" required rows={6} placeholder="Hi Aryan, I'd love to chat about…" className={`${input} resize-none`} />
             </label>
             <input type="checkbox" name="botcheck" className="hidden" tabIndex={-1} autoComplete="off" />
-            <button disabled={status === "sending"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet to-cyan py-3.5 font-semibold text-white transition hover:shadow-[0_10px_40px_-10px_rgba(139,92,246,.9)] disabled:opacity-60">
-              {status === "sending" ? "Sending…" : status === "sent" ? "Message sent ✓" : <>Send message <Icon name="send" size={17} /></>}
+            <button disabled={status === "sending" || status === "checking"} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet to-cyan py-3.5 font-semibold text-white transition hover:shadow-[0_10px_40px_-10px_rgba(139,92,246,.9)] disabled:opacity-60">
+              {status === "checking" ? "Checking email…" : status === "sending" ? "Sending…" : status === "sent" ? "Message sent ✓" : <>Send message <Icon name="send" size={17} /></>}
             </button>
             {status === "error" && <p className="text-sm text-red-400">Couldn&apos;t send. Please email me directly instead.</p>}
             {status === "sent" && <p className="text-sm text-emerald-400">Thanks! I&apos;ll get back to you soon.</p>}
