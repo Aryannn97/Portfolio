@@ -15,8 +15,10 @@ export const profile = {
   resumeUrl: "/Aryan_Dandwekar_Resume.pdf",
   roles: [
     "AI Engineer",
-    "Generative AI Builder",
+    "Machine Learning Engineer",
     "Audio ML Engineer",
+    "Generative AI Builder",
+    "Software Engineer",
     "Multi-Agent RAG Developer",
     "Computer Vision Engineer",
     "Reinforcement Learning Engineer",
