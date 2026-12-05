@@ -11,6 +11,9 @@ const SITE = "https://aryan-dandwekar-portfolio.vercel.app";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   alternates: { canonical: "/" },
+  authors: [{ name: "Aryan Dandwekar", url: "https://www.linkedin.com/in/aryandandwekar/" }],
+  creator: "Aryan Dandwekar",
+  publisher: "Aryan Dandwekar",
   title: "Aryan Dandwekar · AI Engineer",
   description:
     "Aryan Dandwekar is an AI Engineer and MS AI student at San José State University building generative audio, multi-agent RAG and computer vision systems.",
@@ -20,7 +23,9 @@ export const metadata: Metadata = {
     url: SITE,
     siteName: "Aryan Dandwekar",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Aryan Dandwekar · AI Engineer portfolio" }],
-    type: "website",
+    type: "article",
+    publishedTime: "2026-12-05T00:00:00.000Z",
+    authors: ["https://www.linkedin.com/in/aryandandwekar/"],
   },
   twitter: {
     card: "summary_large_image",
