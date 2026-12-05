@@ -5,6 +5,10 @@
 <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=22&duration=2800&pause=900&color=22D3EE&center=true&vCenter=true&width=640&lines=Real-Time+Voice+Cloning;Computer+Vision+with+YOLOv8;Diffusion-Based+Audio+Generation;Multi-Agent+RAG;Reinforcement+Learning+Agents" alt="What I build" />
 
 <p>
+  <a href="https://aryan-dandwekar-portfolio.vercel.app/"><img src="https://img.shields.io/badge/🌐_Visit_Live_Site-aryan--dandwekar--portfolio.vercel.app-8B5CF6?style=for-the-badge" alt="Visit live site" /></a>
+</p>
+
+<p>
   <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" />
   <img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
