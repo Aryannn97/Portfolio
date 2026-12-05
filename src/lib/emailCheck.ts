@@ -48,27 +48,62 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Can this domain receive mail? MX first; a plain A/AAAA record also counts (valid per
- * the email standard, and some small startup domains are set up that way).
- * Returns "unknown" on DNS trouble so a slow lookup never blocks a real sender.
+ * Mail servers run by temp-mail services. They mint fresh domains every day, but those
+ * domains all point at the same few servers, so blocking the servers catches new domains too.
  */
-async function domainReceivesMail(domain: string): Promise<"yes" | "no" | "unknown"> {
+const DISPOSABLE_MX_IPS = new Set(["159.203.157.224", "23.239.11.30", "45.33.83.75"]);
+const DISPOSABLE_MX_HOSTS = [/(^|\.)mailinator\.com$/, /(^|\.)temp-?mail\./, /(^|\.)guerrillamail\./, /(^|\.)yopmail\./, /(^|\.)10minutemail\./];
+
+type MailInfo = { status: "yes" | "no" | "unknown"; disposableServer: boolean };
+
+/**
+ * Can this domain receive mail, and is its mail server a known temp-mail server?
+ * MX first; a plain A/AAAA record also counts (valid per the email standard, and some
+ * small startup domains are set up that way). DNS trouble returns "unknown" so a slow
+ * lookup never blocks a real sender.
+ */
+async function inspectMail(domain: string): Promise<MailInfo> {
   const missing = (e: unknown) => ["ENOTFOUND", "ENODATA", "ESERVFAIL", "ENONAME"].includes((e as { code?: string })?.code ?? "");
   try {
-    const mx = await withTimeout(resolveMx(domain), 3000);
-    if (mx.some((r) => r.exchange && r.exchange !== ".")) return "yes";
+    const mx = (await withTimeout(resolveMx(domain), 3000)).filter((r) => r.exchange && r.exchange !== ".");
+    if (mx.length) {
+      if (mx.some((r) => DISPOSABLE_MX_HOSTS.some((re) => re.test(r.exchange.toLowerCase())))) return { status: "yes", disposableServer: true };
+      const ips = (await Promise.all(mx.slice(0, 3).map((r) => withTimeout(resolve4(r.exchange), 2000).catch(() => [] as string[])))).flat();
+      return { status: "yes", disposableServer: ips.some((ip) => DISPOSABLE_MX_IPS.has(ip)) };
+    }
   } catch (e) {
-    if (!missing(e)) return "unknown";
+    if (!missing(e)) return { status: "unknown", disposableServer: false };
   }
   for (const lookup of [resolve4, resolve6]) {
     try {
-      if ((await withTimeout(lookup(domain), 3000)).length) return "yes";
+      if ((await withTimeout(lookup(domain), 3000)).length) return { status: "yes", disposableServer: false };
     } catch (e) {
-      if (!missing(e)) return "unknown";
+      if (!missing(e)) return { status: "unknown", disposableServer: false };
     }
   }
-  return "no";
+  return { status: "no", disposableServer: false };
 }
+
+/**
+ * Live check against DeBounce's free disposable-domain database, which tracks new
+ * temp-mail domains as they appear. Only the domain is sent (with a placeholder name),
+ * never the visitor's real address. Any error or timeout counts as "not disposable".
+ */
+const liveCache = new Map<string, boolean>();
+async function isDisposableLive(domain: string): Promise<boolean> {
+  if (liveCache.has(domain)) return liveCache.get(domain)!;
+  try {
+    const res = await withTimeout(fetch(`https://disposable.debounce.io/?email=${encodeURIComponent(`check@${domain}`)}`), 2500);
+    const json = (await res.json()) as { disposable?: string | boolean };
+    const hit = String(json.disposable) === "true";
+    liveCache.set(domain, hit);
+    return hit;
+  } catch {
+    return false;
+  }
+}
+
+const DISPOSABLE_MSG = "Temporary or disposable emails aren't accepted. Please use a permanent email so Aryan can reply.";
 
 export async function checkEmail(raw: string): Promise<EmailVerdict> {
   const email = raw.trim().toLowerCase();
@@ -80,10 +115,12 @@ export async function checkEmail(raw: string): Promise<EmailVerdict> {
     return { ok: false, reason: "invalid", message: `Did you mean ${email.split("@")[0]}@${TYPOS[domain]}?` };
   }
   if (PERSONAL.has(domain)) return { ok: true, kind: "personal", domain };
-  if (isDisposable(domain)) {
-    return { ok: false, reason: "disposable", message: "Temporary or disposable emails aren't accepted. Please use a permanent email so Aryan can reply." };
-  }
-  if ((await domainReceivesMail(domain)) === "no") {
+  // Layer 1: the offline list of ~120K known temp-mail domains.
+  if (isDisposable(domain)) return { ok: false, reason: "disposable", message: DISPOSABLE_MSG };
+  // Layers 2 and 3 run together: live database + mail-server fingerprint.
+  const [live, mail] = await Promise.all([isDisposableLive(domain), inspectMail(domain)]);
+  if (live || mail.disposableServer) return { ok: false, reason: "disposable", message: DISPOSABLE_MSG };
+  if (mail.status === "no") {
     return { ok: false, reason: "no-domain", message: `"${domain}" doesn't seem to accept email. Please check for a typo.` };
   }
   return { ok: true, kind: "company", domain };
